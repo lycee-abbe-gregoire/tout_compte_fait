@@ -84,52 +84,28 @@ for(const type of ['pause','ended','error'])music.addEventListener(type,()=>$('p
 music.addEventListener('timeupdate',()=>{if(music.currentTime>=12)stopSound();});
 async function jingle(){if(muted)return;stopSound();try{await music.play();if(muted)stopSound();}catch(e){$('sound-status').textContent=muted?'Son coupé.':'Le son n’a pas pu démarrer. Réessayez avec « Réécouter la musique » ou utilisez le lien musical ci-dessous.';}}
 $('replay').onclick=jingle;
-// Après activation, remplacer l’adresse par l’identifiant aléatoire fourni par FormSubmit pour éviter de publier l’adresse dans le code source.
-// AJAX submission; never claim delivery from a failed or unreadable response.
+// Envoi HTML standard : la confirmation est affichée par FormSubmit.
 const form=$('reply-form');
-const endpoint='https://formsubmit.co/ajax/'+address;
-let sending=false,sent=false,uncertain=false;
+form.action='https://formsubmit.co/'+address;
 const returnUrl=new URL(location.href);returnUrl.search='';returnUrl.hash='';
 $('reply-url').value=returnUrl.href;
-function showThanks(name,presence){
- sent=true;sending=false;uncertain=false;
- $('reply-content').hidden=true;$('reply-success').hidden=false;
- $('reply').setAttribute('aria-labelledby','thanks-title');
- $('thanks-text').textContent=presence==='Je serai des vôtres !'?'Au plaisir de se retrouver, '+name+' ! Votre réponse a été acceptée par le service d’envoi.':'Merci, '+name+'. Votre réponse a été acceptée par le service d’envoi.';
- if(!$('reply').open)$('reply').showModal();
- $('back-to-poster').focus();
-}
+let sending=false;
 $('rsvp').onclick=()=>{$('reply').showModal();};
 $('close').onclick=()=>{$('reply').close();};
 $('back-to-poster').onclick=()=>{$('reply').close();};
-function unknownReceipt(){
- uncertain=true;
- $('reply-status').textContent='Votre réponse a peut-être déjà été transmise. Nous n’avons pas reçu d’accusé de réception du service. Pour éviter un doublon, vérifiez auprès de l’organisateur avant tout nouvel envoi.';
- $('retry-reply').hidden=false;
-}
-$('retry-reply').onclick=()=>{uncertain=false;$('retry-reply').hidden=true;$('send-reply').disabled=false;$('reply-status').textContent='Vous pouvez maintenant effectuer un nouvel envoi si l’organisateur ne l’a pas reçu.';};
-form.onsubmit=async e=>{
- e.preventDefault();if(sending||sent||uncertain)return;
+function restoreButton(){sending=false;$('send-reply').disabled=false;$('send-reply').textContent='Confirmer ma réponse ›';}
+$('retry-reply').onclick=()=>{restoreButton();$('retry-reply').hidden=true;$('reply-status').textContent='Vous pouvez renvoyer votre réponse uniquement si l’organisateur ne l’a pas reçue.';};
+form.onsubmit=e=>{
+ if(sending){e.preventDefault();return;}
  const name=$('name').value.trim(),presence=document.querySelector('input[name="Présence"]:checked');
- if(!name||!presence){$('reply-status').textContent='Merci de renseigner votre prénom et votre réponse.';return;}
- if(location.protocol!=='https:'&&location.protocol!=='http:'){$('reply-status').textContent='Ouvrez la version publiée sur GitHub Pages pour envoyer votre réponse.';return;}
- $('name').value=name;
- sending=true;$('send-reply').disabled=true;$('send-reply').textContent='Envoi en cours…';$('reply-status').textContent='Transmission de votre réponse…';
- const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),35000);
- try{
- // A URL-encoded POST avoids an unnecessary CORS preflight; the response is requested as JSON.
- const data=new URLSearchParams(new FormData(form));
- const res=await fetch(endpoint,{method:'POST',headers:{Accept:'application/json'},body:data,signal:controller.signal,credentials:'omit'});
- const raw=await res.text();let result;try{result=JSON.parse(raw);}catch{}
- const msg=String(result?.message??'');
- const flag=result?.success;
- const positive=flag===true||flag===1||['true','1','success'].includes(String(flag).trim().toLowerCase());
- const negative=flag===false||flag===0||['false','0'].includes(String(flag).trim().toLowerCase());
- if(res.ok&&positive){showThanks(name,presence.value);return;}
- if(negative&&/activat|verify|confirm/i.test(msg)){$('reply-status').textContent='Le service demande une activation par l’organisateur. Contactez-le avant de renvoyer votre réponse.';uncertain=true;$('retry-reply').hidden=false;return;}
- if(negative&&/invalid|required|validation/i.test(msg)){$('reply-status').textContent='Le service a refusé la réponse. Vérifiez les informations saisies.';return;}
- unknownReceipt();
- }catch(err){unknownReceipt();}
- finally{clearTimeout(timeout);sending=false;$('send-reply').disabled=sent||uncertain;$('send-reply').textContent='Confirmer ma réponse ›';}
+ if(!name||!presence){e.preventDefault();$('reply-status').textContent='Merci de renseigner votre prénom et votre réponse.';return;}
+ if(location.protocol!=='https:'&&location.protocol!=='http:'){e.preventDefault();$('reply-status').textContent='Ouvrez la version publiée sur GitHub Pages pour envoyer votre réponse.';return;}
+ $('name').value=name;sending=true;$('send-reply').disabled=true;
+ $('send-reply').textContent='Transmission en cours…';
+ $('reply-status').textContent='Le service de transmission va afficher sa confirmation. Ne cliquez pas une seconde fois.';
+ // Une seule requête POST, navigation normale, sans AJAX ni délai d’expiration personnalisé.
 };
+window.addEventListener('pageshow',e=>{
+ if(e.persisted&&sending){$('reply-status').textContent='Vous êtes revenu au formulaire. Si vous avez vu la confirmation du service, ne renvoyez pas votre réponse.';$('retry-reply').hidden=false;}
+});
 </script></body></html>
